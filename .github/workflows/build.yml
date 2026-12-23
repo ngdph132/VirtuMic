@@ -1,0 +1,54 @@
+
+name: Build VirtuMic APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          unzip -q VirtuMic-service-v0.1.0-floating-toggle.zip -d source
+
+      - name: Setup Bazel
+        uses: bazel-contrib/setup-bazel@0.19.1
+        with:
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: ${{ github.workflow }}
+          module-root: source/VirtuMic-service-v0.1.0
+
+      - name: Build APK
+        working-directory: source/VirtuMic-service-v0.1.0
+        run: |
+          bazelisk build //virtumic-app:virtumic
+
+      - name: Find APK
+        id: apk
+        working-directory: source/VirtuMic-service-v0.1.0
+        run: |
+          APK=$(find -L bazel-bin -type f -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "APK not found"
+            exit 1
+          fi
+          echo "path=source/VirtuMic-service-v0.1.0/$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VirtuMic-Floating-APK
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
